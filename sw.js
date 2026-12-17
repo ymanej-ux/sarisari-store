@@ -35,7 +35,9 @@ self.addEventListener("activate", function (event) {
         return Promise.all(
           names
             .filter(function (name) {
-              return name !== CACHE_NAME;
+              // Only clean up OUR old copies. Other apps on the same website
+              // (like the budget tracker) keep their own caches.
+              return name.indexOf("tindahan-ko-") === 0 && name !== CACHE_NAME;
             })
             .map(function (name) {
               return caches.delete(name);
