@@ -22,3 +22,15 @@ Gamita ang tinuod nga phone niya. **Ayaw siya tabangi.** Tan-awa lang, ug isulat
 - Pila ka segundo ang gikinahanglan sa first sale? (Tumong: ubos sa 10 ka segundo)
 - Nagduha-duha ba siya sa unsang button ang pipilion?
 - Nahimo ba niya ang pag-add og paninda nga walay tabang?
+
+---
+
+## Para sa bata nga tag-iya (ikaduhang test)
+Parehas nga paagi: ayaw tabangi, isulat ang kalibog.
+1. "Usba ang pinulongan ngadto sa Bisaya, ug himoa nga Normal ang letra." (Settings)
+2. "May mipalit og 2 ka Lucky Me ug 1 ka Kape. Irekord isip usa ka benta." (Cart)
+3. "Si Aling Nena mangutang og 3 ka itlog. Irekord ug unya, mibayad siya og ₱20." (Utang)
+4. "Pila ang kita (tubo) karon?" (Kinahanglan naay puhunan ang paninda)
+5. "I-save ang backup file." Asa niya makit-an ang file?
+
+Pangutana: Unsa nga mga butang ang gusto pa niya nga naa (pananglitan: scan sa barcode, report kada semana)?

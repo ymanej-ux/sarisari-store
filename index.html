@@ -6,6 +6,7 @@
     <title>Tindahan Ko</title>
     <meta name="description" content="Simple inventory and sales app for a sari-sari store." />
     <meta name="theme-color" content="#0f766e" />
+    <meta name="color-scheme" content="light dark" />
     <!-- Same-site files only: no inline script, no outside fonts or libraries. -->
     <meta
       http-equiv="Content-Security-Policy"
@@ -14,13 +15,12 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="style.css?v=1" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
     <a class="skip-link" href="#main">Lumaktaw / Skip</a>
 
     <main id="main" class="wrap">
-      <!-- The Back button: big, always in the same place -->
       <button type="button" id="back" class="back" hidden>
         <span class="bi"><span class="tl">← Balik</span><span class="en">Back</span></span>
       </button>
@@ -37,18 +37,28 @@
         </div>
 
         <button type="button" id="home-low" class="alert-btn" hidden>
-          <span class="bi"><span class="tl" id="home-low-tl"></span><span class="en" id="home-low-en"></span></span>
+          <span class="bi"><span class="tl" data-dyn="1" id="home-low-tl"></span><span class="en" id="home-low-en"></span></span>
         </button>
 
         <button type="button" id="go-sell" class="bigbtn primary">
           <span class="bi"><span class="tl">Magbenta</span><span class="en">Sell</span></span>
         </button>
-        <button type="button" id="go-products" class="bigbtn">
-          <span class="bi"><span class="tl">Mga Paninda</span><span class="en">Products</span></span>
-        </button>
-        <button type="button" id="go-today" class="bigbtn">
-          <span class="bi"><span class="tl">Mga Benta Ngayon</span><span class="en">Today's sales list</span></span>
-        </button>
+
+        <div class="home-grid">
+          <button type="button" id="go-products" class="bigbtn">
+            <span class="bi"><span class="tl">Mga Paninda</span><span class="en">Products</span></span>
+          </button>
+          <button type="button" id="go-today" class="bigbtn">
+            <span class="bi"><span class="tl">Mga Benta Ngayon</span><span class="en">Today's sales list</span></span>
+          </button>
+          <button type="button" id="go-debts" class="bigbtn">
+            <span class="bi"><span class="tl">Mga Utang</span><span class="en">Debts</span></span>
+            <span id="home-debt" class="badge" hidden></span>
+          </button>
+          <button type="button" id="go-settings" class="bigbtn">
+            <span class="bi"><span class="tl">Mga Setting</span><span class="en">Settings</span></span>
+          </button>
+        </div>
       </section>
 
       <!-- ===== SELL ===== -->
@@ -67,11 +77,13 @@
 
         <div id="sell-grid" class="grid"></div>
         <div id="sell-empty" class="empty" hidden>
-          <p><span class="bi"><span class="tl" id="sell-empty-tl"></span><span class="en" id="sell-empty-en"></span></span></p>
+          <p><span class="bi"><span class="tl" data-dyn="1" id="sell-empty-tl"></span><span class="en" id="sell-empty-en"></span></span></p>
           <button type="button" id="sell-add" class="bigbtn primary">
             <span class="bi"><span class="tl">Magdagdag ng Paninda</span><span class="en">Add a product</span></span>
           </button>
         </div>
+
+        <button type="button" id="cart-bar" class="bigbtn primary cart-bar" hidden></button>
 
         <button type="button" id="sell-done" class="bigbtn">
           <span class="bi"><span class="tl">Tapos Na</span><span class="en">Done</span></span>
@@ -99,7 +111,7 @@
       <!-- ===== ADD / EDIT PRODUCT ===== -->
       <section id="view-form" aria-labelledby="h-form" hidden>
         <h1 id="h-form" tabindex="-1">
-          <span class="bi"><span class="tl" id="form-title-tl"></span><span class="en" id="form-title-en"></span></span>
+          <span class="bi"><span class="tl" data-dyn="1" id="form-title-tl"></span><span class="en" id="form-title-en"></span></span>
         </h1>
 
         <form id="product-form" novalidate>
@@ -109,8 +121,13 @@
           </div>
 
           <div class="field">
-            <label for="f-price"><span class="bi"><span class="tl">Presyo (₱)</span><span class="en">Price</span></span></label>
+            <label for="f-price"><span class="bi"><span class="tl">Presyo (₱)</span><span class="en">Selling price</span></span></label>
             <input id="f-price" type="text" inputmode="decimal" autocomplete="off" placeholder="15" />
+          </div>
+
+          <div class="field">
+            <label for="f-cost"><span class="bi"><span class="tl">Puhunan (₱) - pwedeng iwanan</span><span class="en">Cost price - optional</span></span></label>
+            <input id="f-cost" type="text" inputmode="decimal" autocomplete="off" placeholder="12" />
           </div>
 
           <div class="field">
@@ -169,11 +186,120 @@
           <p class="label"><span class="bi"><span class="tl">Kabuuan</span><span class="en">Total</span></span></p>
           <p id="today-total" class="big-money">₱0.00</p>
           <p id="today-count" class="muted"></p>
+          <div class="split">
+            <div>
+              <p class="label"><span class="bi"><span class="tl">Cash</span><span class="en">Paid</span></span></p>
+              <p id="today-cash" class="mid-money"></p>
+            </div>
+            <div>
+              <p class="label"><span class="bi"><span class="tl">Utang</span><span class="en">On credit</span></span></p>
+              <p id="today-credit" class="mid-money"></p>
+            </div>
+          </div>
+        </div>
+        <div id="today-profit-box" class="today-box" hidden>
+          <p class="label"><span class="bi"><span class="tl">Tubo ngayon</span><span class="en">Profit today</span></span></p>
+          <p id="today-profit" class="big-money"></p>
+          <p class="muted"><span class="bi"><span class="tl">Kasama lang ang paninda na may puhunan.</span><span class="en">Only products with a cost price are counted.</span></span></p>
         </div>
         <div id="today-list" class="list"></div>
         <div id="today-empty" class="empty" hidden>
           <p><span class="bi"><span class="tl">Wala pang benta ngayon.</span><span class="en">No sales yet today.</span></span></p>
         </div>
+      </section>
+
+      <!-- ===== DEBTS ===== -->
+      <section id="view-debts" aria-labelledby="h-debts" hidden>
+        <h1 id="h-debts" tabindex="-1">
+          <span class="bi"><span class="tl">Mga Utang</span><span class="en">Debts</span></span>
+        </h1>
+        <div id="debts-flash" class="success" role="status" hidden></div>
+        <div class="today-box">
+          <p class="label"><span class="bi"><span class="tl">Kabuuang utang</span><span class="en">Total owed to you</span></span></p>
+          <p id="debts-total" class="big-money">₱0.00</p>
+        </div>
+        <p class="hint"><span class="bi"><span class="tl">Pindutin ang pangalan para magbayad.</span><span class="en">Tap a name to receive payment.</span></span></p>
+        <div id="debts-list" class="list"></div>
+        <div id="debts-empty" class="empty" hidden>
+          <p><span class="bi"><span class="tl">Walang utang. Magaling!</span><span class="en">No debts. Great!</span></span></p>
+          <p class="muted"><span class="bi"><span class="tl">Para magtala ng utang: Magbenta, idagdag sa Cart, piliin ang Utang.</span><span class="en">To record a debt: Sell, add to Cart, choose On credit.</span></span></p>
+        </div>
+      </section>
+
+      <!-- ===== ONE CUSTOMER'S DEBT ===== -->
+      <section id="view-customer" aria-labelledby="h-customer" hidden>
+        <h1 id="h-customer" tabindex="-1"></h1>
+        <div id="cust-flash" class="success" role="status" hidden></div>
+        <div class="today-box">
+          <p class="label"><span class="bi"><span class="tl">Natitirang utang</span><span class="en">Balance owed</span></span></p>
+          <p id="cust-balance" class="big-money">₱0.00</p>
+        </div>
+
+        <form id="pay-form" novalidate>
+          <div class="field">
+            <label for="pay-amount"><span class="bi"><span class="tl">Magkano ang binayad?</span><span class="en">How much was paid?</span></span></label>
+            <input id="pay-amount" type="text" inputmode="decimal" autocomplete="off" />
+          </div>
+          <button type="button" id="pay-all" class="bigbtn">
+            <span class="bi"><span class="tl">Bayad lahat</span><span class="en">Pays everything</span></span>
+          </button>
+          <p id="pay-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="bigbtn primary">
+            <span class="bi"><span class="tl">I-save ang bayad</span><span class="en">Save payment</span></span>
+          </button>
+        </form>
+
+        <h2><span class="bi"><span class="tl">Kasaysayan</span><span class="en">History</span></span></h2>
+        <div id="cust-history" class="list"></div>
+      </section>
+
+      <!-- ===== SETTINGS ===== -->
+      <section id="view-settings" aria-labelledby="h-settings" hidden>
+        <h1 id="h-settings" tabindex="-1">
+          <span class="bi"><span class="tl">Mga Setting</span><span class="en">Settings</span></span>
+        </h1>
+        <div id="settings-flash" class="success" role="status" hidden></div>
+
+        <h2><span class="bi"><span class="tl">Laki ng letra</span><span class="en">Text size</span></span></h2>
+        <button type="button" class="bigbtn opt" data-setting="size" data-value="large" aria-pressed="false">
+          <span class="bi"><span class="tl">Malaki</span><span class="en">Large</span></span>
+        </button>
+        <button type="button" class="bigbtn opt" data-setting="size" data-value="normal" aria-pressed="false">
+          <span class="bi"><span class="tl">Normal</span><span class="en">Normal</span></span>
+        </button>
+
+        <h2><span class="bi"><span class="tl">Wika</span><span class="en">Language</span></span></h2>
+        <button type="button" class="bigbtn opt" data-setting="lang" data-value="tl" aria-pressed="false">
+          <span class="bi"><span class="tl">Tagalog + English</span><span class="en">Tagalog on top</span></span>
+        </button>
+        <button type="button" class="bigbtn opt" data-setting="lang" data-value="ceb" aria-pressed="false">
+          <span class="bi"><span class="tl">Bisaya + English</span><span class="en">Bisaya on top</span></span>
+        </button>
+        <button type="button" class="bigbtn opt" data-setting="lang" data-value="en" aria-pressed="false">
+          <span class="bi"><span class="tl">English lang</span><span class="en">English only</span></span>
+        </button>
+
+        <h2><span class="bi"><span class="tl">Kulay</span><span class="en">Colors</span></span></h2>
+        <button type="button" class="bigbtn opt" data-setting="theme" data-value="light" aria-pressed="false">
+          <span class="bi"><span class="tl">Maliwanag</span><span class="en">Light</span></span>
+        </button>
+        <button type="button" class="bigbtn opt" data-setting="theme" data-value="dark" aria-pressed="false">
+          <span class="bi"><span class="tl">Madilim</span><span class="en">Dark</span></span>
+        </button>
+        <button type="button" class="bigbtn opt" data-setting="theme" data-value="auto" aria-pressed="false">
+          <span class="bi"><span class="tl">Ayon sa phone</span><span class="en">Same as the phone</span></span>
+        </button>
+
+        <h2><span class="bi"><span class="tl">Backup ng datos</span><span class="en">Data backup</span></span></h2>
+        <p class="muted"><span class="bi"><span class="tl">Ang datos ay nasa phone na ito lang. I-save ang backup at itago sa ligtas na lugar (halimbawa: i-send sa sarili mo).</span><span class="en">Your data is only on this phone. Save a backup file and keep it somewhere safe (for example, send it to yourself).</span></span></p>
+        <button type="button" id="backup-save" class="bigbtn">
+          <span class="bi"><span class="tl">I-save ang backup</span><span class="en">Save backup file</span></span>
+        </button>
+        <button type="button" id="backup-restore" class="bigbtn">
+          <span class="bi"><span class="tl">Ibalik ang backup</span><span class="en">Restore from backup file</span></span>
+        </button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden />
+        <p id="settings-error" class="error" role="alert" hidden></p>
       </section>
 
       <p id="storage-note" class="error" role="alert" hidden>
@@ -206,14 +332,56 @@
             <span class="bi"><span class="tl">IBENTA</span><span class="en">Sell</span></span>
           </button>
         </div>
+        <button type="button" id="sheet-add" class="bigbtn add-cart">
+          <span class="bi"><span class="tl">Idagdag sa Cart</span><span class="en">Add to Cart (more items)</span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== CART ===== -->
+    <div id="cart" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">
+        <h2 id="cart-title" tabindex="-1"><span class="bi"><span class="tl">Cart</span><span class="en">Cart</span></span></h2>
+        <div id="cart-lines"></div>
+
+        <p class="label"><span class="bi"><span class="tl">Kabuuan</span><span class="en">Total</span></span></p>
+        <p id="cart-total" class="big-money">₱0.00</p>
+
+        <p class="label"><span class="bi"><span class="tl">Paano ang bayad?</span><span class="en">How is it paid?</span></span></p>
+        <div class="sheet-actions even">
+          <button type="button" id="pay-cash" class="bigbtn opt" aria-pressed="true">
+            <span class="bi"><span class="tl">Cash</span><span class="en">Paid now</span></span>
+          </button>
+          <button type="button" id="pay-credit" class="bigbtn opt" aria-pressed="false">
+            <span class="bi"><span class="tl">Utang</span><span class="en">On credit</span></span>
+          </button>
+        </div>
+        <div id="credit-box" hidden>
+          <label for="credit-name"><span class="bi"><span class="tl">Pangalan ng may utang</span><span class="en">Customer name</span></span></label>
+          <input id="credit-name" type="text" maxlength="40" autocomplete="off" />
+          <div id="credit-chips" class="chips"></div>
+        </div>
+        <p id="cart-error" class="error" role="alert" hidden></p>
+
+        <div class="sheet-actions">
+          <button type="button" id="cart-back" class="bigbtn">
+            <span class="bi"><span class="tl">Balik</span><span class="en">Back</span></span>
+          </button>
+          <button type="button" id="cart-ok" class="bigbtn primary">
+            <span class="bi"><span class="tl">IBENTA LAHAT</span><span class="en">Sell all</span></span>
+          </button>
+        </div>
+        <button type="button" id="cart-clear" class="bigbtn danger-outline">
+          <span class="bi"><span class="tl">Alisin lahat sa Cart</span><span class="en">Clear the Cart</span></span>
+        </button>
       </div>
     </div>
 
     <!-- ===== BIG YES / NO QUESTION ===== -->
-    <div id="confirm" class="overlay" hidden>
+    <div id="confirm" class="overlay top" hidden>
       <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
         <h2 id="confirm-title" tabindex="-1">
-          <span class="bi"><span class="tl" id="confirm-tl"></span><span class="en" id="confirm-en"></span></span>
+          <span class="bi"><span class="tl" data-dyn="1" id="confirm-tl"></span><span class="en" id="confirm-en"></span></span>
         </h2>
         <p id="confirm-detail" class="sheet-price"></p>
         <div class="sheet-actions">
@@ -221,7 +389,7 @@
             <span class="bi"><span class="tl">Hindi</span><span class="en">No</span></span>
           </button>
           <button type="button" id="confirm-yes" class="bigbtn danger">
-            <span class="bi"><span class="tl" id="confirm-yes-tl"></span><span class="en" id="confirm-yes-en"></span></span>
+            <span class="bi"><span class="tl" data-dyn="1" id="confirm-yes-tl"></span><span class="en" id="confirm-yes-en"></span></span>
           </button>
         </div>
       </div>
@@ -233,6 +401,6 @@
 
     <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
 
-    <script src="app.js?v=2"></script>
+    <script src="app.js?v=4"></script>
   </body>
 </html>

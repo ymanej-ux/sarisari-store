@@ -1,11 +1,11 @@
 /* Service worker: saves the app files on the phone so the app opens without internet.
-   Change CACHE_NAME (v1 -> v2) every time an app file changes, so phones get the new copy. */
-var CACHE_NAME = "tindahan-ko-v2";
+   Change CACHE_NAME (v3 -> v4) every time an app file changes, so phones get the new copy. */
+var CACHE_NAME = "tindahan-ko-v4";
 var FILES = [
   "./",
   "./index.html",
-  "./style.css?v=1",
-  "./app.js?v=2",
+  "./style.css?v=3",
+  "./app.js?v=4",
   "./manifest.webmanifest",
   "./icons/favicon.svg",
   "./icons/icon-192.png",
