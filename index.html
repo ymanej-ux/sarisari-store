@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fil">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tindahan Ko</title>
+    <meta name="description" content="Simple inventory and sales app for a sari-sari store." />
+    <meta name="theme-color" content="#0f766e" />
+    <!-- Same-site files only: no inline script, no outside fonts or libraries. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="style.css?v=1" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Lumaktaw / Skip</a>
+
+    <main id="main" class="wrap">
+      <!-- The Back button: big, always in the same place -->
+      <button type="button" id="back" class="back" hidden>
+        <span class="bi"><span class="tl">← Balik</span><span class="en">Back</span></span>
+      </button>
+
+      <!-- ===== HOME ===== -->
+      <section id="view-home" aria-labelledby="h-home">
+        <h1 id="h-home" tabindex="-1">
+          <span class="bi"><span class="tl">Tindahan Ko</span><span class="en">My Store</span></span>
+        </h1>
+
+        <div class="today-box">
+          <p class="label"><span class="bi"><span class="tl">Benta ngayon</span><span class="en">Today's sales</span></span></p>
+          <p id="home-total" class="big-money">₱0.00</p>
+        </div>
+
+        <button type="button" id="home-low" class="alert-btn" hidden>
+          <span class="bi"><span class="tl" id="home-low-tl"></span><span class="en" id="home-low-en"></span></span>
+        </button>
+
+        <button type="button" id="go-sell" class="bigbtn primary">
+          <span class="bi"><span class="tl">Magbenta</span><span class="en">Sell</span></span>
+        </button>
+        <button type="button" id="go-products" class="bigbtn">
+          <span class="bi"><span class="tl">Mga Paninda</span><span class="en">Products</span></span>
+        </button>
+        <button type="button" id="go-today" class="bigbtn">
+          <span class="bi"><span class="tl">Mga Benta Ngayon</span><span class="en">Today's sales list</span></span>
+        </button>
+      </section>
+
+      <!-- ===== SELL ===== -->
+      <section id="view-sell" aria-labelledby="h-sell" hidden>
+        <h1 id="h-sell" tabindex="-1">
+          <span class="bi"><span class="tl">Magbenta</span><span class="en">Sell</span></span>
+        </h1>
+        <p class="hint"><span class="bi"><span class="tl">Pindutin ang paninda.</span><span class="en">Tap the product.</span></span></p>
+
+        <div id="sell-msg" class="success" role="status" hidden></div>
+
+        <div id="search-wrap" class="field">
+          <label for="search"><span class="bi"><span class="tl">Hanapin</span><span class="en">Search</span></span></label>
+          <input id="search" type="text" autocomplete="off" />
+        </div>
+
+        <div id="sell-grid" class="grid"></div>
+        <div id="sell-empty" class="empty" hidden>
+          <p><span class="bi"><span class="tl" id="sell-empty-tl"></span><span class="en" id="sell-empty-en"></span></span></p>
+          <button type="button" id="sell-add" class="bigbtn primary">
+            <span class="bi"><span class="tl">Magdagdag ng Paninda</span><span class="en">Add a product</span></span>
+          </button>
+        </div>
+
+        <button type="button" id="sell-done" class="bigbtn">
+          <span class="bi"><span class="tl">Tapos Na</span><span class="en">Done</span></span>
+        </button>
+      </section>
+
+      <!-- ===== PRODUCTS ===== -->
+      <section id="view-products" aria-labelledby="h-products" hidden>
+        <h1 id="h-products" tabindex="-1">
+          <span class="bi"><span class="tl">Mga Paninda</span><span class="en">Products</span></span>
+        </h1>
+        <div id="products-flash" class="success" role="status" hidden></div>
+        <button type="button" id="products-add" class="bigbtn primary">
+          <span class="bi"><span class="tl">+ Magdagdag ng Paninda</span><span class="en">Add a product</span></span>
+        </button>
+        <div id="products-list" class="list"></div>
+        <div id="products-empty" class="empty" hidden>
+          <p><span class="bi"><span class="tl">Wala pang paninda.</span><span class="en">No products yet.</span></span></p>
+          <button type="button" id="use-samples" class="bigbtn">
+            <span class="bi"><span class="tl">Gamitin ang halimbawa</span><span class="en">Use sample products</span></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ===== ADD / EDIT PRODUCT ===== -->
+      <section id="view-form" aria-labelledby="h-form" hidden>
+        <h1 id="h-form" tabindex="-1">
+          <span class="bi"><span class="tl" id="form-title-tl"></span><span class="en" id="form-title-en"></span></span>
+        </h1>
+
+        <form id="product-form" novalidate>
+          <div class="field">
+            <label for="f-name"><span class="bi"><span class="tl">Pangalan ng paninda</span><span class="en">Product name</span></span></label>
+            <input id="f-name" type="text" maxlength="40" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="f-price"><span class="bi"><span class="tl">Presyo (₱)</span><span class="en">Price</span></span></label>
+            <input id="f-price" type="text" inputmode="decimal" autocomplete="off" placeholder="15" />
+          </div>
+
+          <div class="field">
+            <label for="f-stock"><span class="bi"><span class="tl">Ilan ang natira?</span><span class="en">How many are in stock?</span></span></label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-target="f-stock" data-delta="-1" data-min="0" data-max="99999" aria-label="Bawasan / Less">−</button>
+              <input id="f-stock" type="text" inputmode="numeric" autocomplete="off" value="0" />
+              <button type="button" class="step-btn" data-target="f-stock" data-delta="1" data-min="0" data-max="99999" aria-label="Dagdagan / More">+</button>
+            </div>
+            <div class="quick">
+              <button type="button" class="step-btn small" data-target="f-stock" data-delta="5" data-min="0" data-max="99999">+5</button>
+              <button type="button" class="step-btn small" data-target="f-stock" data-delta="10" data-min="0" data-max="99999">+10</button>
+              <button type="button" class="step-btn small" data-target="f-stock" data-delta="20" data-min="0" data-max="99999">+20</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-low"><span class="bi"><span class="tl">Ipaalala kapag natira na lang</span><span class="en">Remind me when only this many are left</span></span></label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-target="f-low" data-delta="-1" data-min="0" data-max="9999" aria-label="Bawasan / Less">−</button>
+              <input id="f-low" type="text" inputmode="numeric" autocomplete="off" value="5" />
+              <button type="button" class="step-btn" data-target="f-low" data-delta="1" data-min="0" data-max="9999" aria-label="Dagdagan / More">+</button>
+            </div>
+          </div>
+
+          <p id="form-error" class="error" role="alert" hidden></p>
+
+          <button type="submit" class="bigbtn primary">
+            <span class="bi"><span class="tl">I-save</span><span class="en">Save</span></span>
+          </button>
+          <button type="button" id="form-delete" class="bigbtn danger-outline" hidden>
+            <span class="bi"><span class="tl">Burahin ang paninda</span><span class="en">Delete this product</span></span>
+          </button>
+        </form>
+      </section>
+
+      <!-- ===== LOW STOCK ===== -->
+      <section id="view-low" aria-labelledby="h-low" hidden>
+        <h1 id="h-low" tabindex="-1">
+          <span class="bi"><span class="tl">Malapit Nang Maubos</span><span class="en">Running low</span></span>
+        </h1>
+        <p class="hint"><span class="bi"><span class="tl">Pindutin para dagdagan ang stock.</span><span class="en">Tap to add stock.</span></span></p>
+        <div id="low-flash" class="success" role="status" hidden></div>
+        <div id="low-list" class="list"></div>
+        <div id="low-empty" class="empty" hidden>
+          <p><span class="bi"><span class="tl">Walang kulang na paninda. Magaling!</span><span class="en">Nothing is running low. Well done!</span></span></p>
+        </div>
+      </section>
+
+      <!-- ===== TODAY'S SALES ===== -->
+      <section id="view-today" aria-labelledby="h-today" hidden>
+        <h1 id="h-today" tabindex="-1">
+          <span class="bi"><span class="tl">Mga Benta Ngayon</span><span class="en">Today's sales list</span></span>
+        </h1>
+        <div class="today-box">
+          <p class="label"><span class="bi"><span class="tl">Kabuuan</span><span class="en">Total</span></span></p>
+          <p id="today-total" class="big-money">₱0.00</p>
+          <p id="today-count" class="muted"></p>
+        </div>
+        <div id="today-list" class="list"></div>
+        <div id="today-empty" class="empty" hidden>
+          <p><span class="bi"><span class="tl">Wala pang benta ngayon.</span><span class="en">No sales yet today.</span></span></p>
+        </div>
+      </section>
+
+      <p id="storage-note" class="error" role="alert" hidden>
+        <span class="bi"><span class="tl">Hindi ma-save. Mawawala ang datos.</span><span class="en">Cannot save. The data will be lost.</span></span>
+      </p>
+    </main>
+
+    <!-- ===== SALE SHEET (opens when you tap a product) ===== -->
+    <div id="sheet" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-name">
+        <h2 id="sheet-name" tabindex="-1"></h2>
+        <p id="sheet-price" class="sheet-price"></p>
+
+        <p class="label"><span class="bi"><span class="tl">Ilan?</span><span class="en">How many?</span></span></p>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-target="sheet-qty" data-delta="-1" data-min="1" data-max="999" aria-label="Bawasan / Less">−</button>
+          <input id="sheet-qty" type="text" inputmode="numeric" autocomplete="off" value="1" aria-label="Ilan / How many" />
+          <button type="button" class="step-btn" data-target="sheet-qty" data-delta="1" data-min="1" data-max="999" aria-label="Dagdagan / More">+</button>
+        </div>
+        <p id="sheet-warn" class="warn" hidden></p>
+
+        <p class="label"><span class="bi"><span class="tl">Kabuuan</span><span class="en">Total</span></span></p>
+        <p id="sheet-total" class="big-money">₱0.00</p>
+
+        <div class="sheet-actions">
+          <button type="button" id="sheet-cancel" class="bigbtn">
+            <span class="bi"><span class="tl">Kanselahin</span><span class="en">Cancel</span></span>
+          </button>
+          <button type="button" id="sheet-ok" class="bigbtn primary">
+            <span class="bi"><span class="tl">IBENTA</span><span class="en">Sell</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== BIG YES / NO QUESTION ===== -->
+    <div id="confirm" class="overlay" hidden>
+      <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title" tabindex="-1">
+          <span class="bi"><span class="tl" id="confirm-tl"></span><span class="en" id="confirm-en"></span></span>
+        </h2>
+        <p id="confirm-detail" class="sheet-price"></p>
+        <div class="sheet-actions">
+          <button type="button" id="confirm-no" class="bigbtn">
+            <span class="bi"><span class="tl">Hindi</span><span class="en">No</span></span>
+          </button>
+          <button type="button" id="confirm-yes" class="bigbtn danger">
+            <span class="bi"><span class="tl" id="confirm-yes-tl"></span><span class="en" id="confirm-yes-en"></span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <noscript>
+      <p class="wrap error">Kailangan ang JavaScript. / JavaScript is needed.</p>
+    </noscript>
+
+    <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
+
+    <script src="app.js?v=2"></script>
+  </body>
+</html>

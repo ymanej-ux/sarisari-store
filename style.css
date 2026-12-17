@@ -1,0 +1,532 @@
+/* Tindahan Ko: made for a 60-year-old owner on an old Android phone.
+   - Very big text and buttons (at least 64px tall; the main ones are 88px).
+   - High contrast, light colors only (easy to read in sunlight).
+   - Tagalog on top (big), English under it (smaller).
+   - Written without newer CSS features (no flex "gap", no clamp(), no aspect-ratio), so old phones can read it. */
+
+:root {
+  --bg: #fffdf8;
+  --card: #ffffff;
+  --text: #1c1917;
+  --muted: #44403c; /* 9:1 on the background */
+  --accent: #0f766e; /* 5.5:1 with white text */
+  --accent-dark: #115e59;
+  --line: #57534e; /* 7:1: strong edges, easy to see */
+  --soft: #e7e5e4;
+  --good-bg: #dcfce7;
+  --good-text: #14532d;
+  --warn-bg: #fef3c7;
+  --warn-text: #78350f;
+  --bad: #b91c1c;
+}
+
+html {
+  font-size: 112.5%; /* 18px. Every size below is in rem, so it also grows if the phone's font size is set to Large. */
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.25rem; /* 22.5px */
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -200px;
+  padding: 12px 16px;
+  background: var(--accent);
+  color: #fff;
+  z-index: 50;
+}
+.skip-link:focus {
+  top: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.wrap {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+
+/* ===== Two-language labels: Tagalog (big) on top, English (smaller) under ===== */
+.bi {
+  display: block;
+}
+.tl {
+  display: block;
+  font-weight: 700;
+}
+.en {
+  display: block;
+  font-weight: 400;
+  font-size: 1.0625rem; /* 19px */
+  line-height: 1.3;
+}
+
+h1 {
+  margin: 8px 0 16px;
+  font-size: 2rem;
+  line-height: 1.15;
+}
+h1 .en {
+  color: var(--muted);
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+.hint {
+  color: var(--muted);
+}
+.label {
+  margin: 12px 0 4px;
+  color: var(--muted);
+}
+.label .tl {
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 5px solid #1d4ed8;
+  outline-offset: 3px;
+}
+h1:focus,
+h2:focus {
+  outline: none; /* only focused by the script, for screen readers */
+}
+
+/* ===== Buttons: big, full width, easy to hit with a shaky finger ===== */
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bigbtn {
+  display: block;
+  width: 100%;
+  min-height: 88px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  text-align: center;
+  color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+  font-size: 1.5rem;
+}
+
+.bigbtn.primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.bigbtn.danger {
+  color: #fff;
+  background: var(--bad);
+  border-color: var(--bad);
+}
+
+.bigbtn.danger-outline {
+  color: var(--bad);
+  border-color: var(--bad);
+  background: var(--card);
+}
+
+.back {
+  display: block;
+  min-height: 64px;
+  margin: 0 0 8px;
+  padding: 8px 24px;
+  text-align: left;
+  background: var(--soft);
+  border: 3px solid var(--line);
+  border-radius: 16px;
+  font-size: 1.375rem;
+}
+
+.alert-btn {
+  display: block;
+  width: 100%;
+  min-height: 88px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 4px solid var(--warn-text);
+  border-radius: 20px;
+  font-size: 1.375rem;
+}
+.alert-btn .tl::before {
+  content: "⚠ ";
+}
+
+/* ===== Today's total ===== */
+.today-box {
+  margin: 0 0 24px;
+  padding: 16px 20px;
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+}
+.today-box .label {
+  margin-top: 0;
+}
+
+.big-money {
+  margin: 0;
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  word-wrap: break-word;
+}
+
+/* ===== Forms ===== */
+.field {
+  margin: 0 0 24px;
+}
+
+label {
+  display: block;
+  margin: 0 0 8px;
+}
+label .tl {
+  font-weight: 700;
+}
+
+input[type="text"] {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 1.5rem;
+  color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 16px;
+}
+
+.stepper {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+}
+
+.stepper input {
+  -webkit-box-flex: 1;
+  -ms-flex: 1;
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.step-btn {
+  min-width: 72px;
+  min-height: 72px;
+  padding: 0 12px;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text);
+  background: var(--soft);
+  border: 3px solid var(--line);
+  border-radius: 16px;
+}
+
+.quick {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  margin-top: 12px;
+}
+
+.step-btn.small {
+  -webkit-box-flex: 1;
+  -ms-flex: 1;
+  flex: 1;
+  min-height: 64px;
+  margin-right: 8px;
+  font-size: 1.5rem;
+}
+.step-btn.small:last-child {
+  margin-right: 0;
+}
+
+.error {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  color: var(--bad);
+  background: #fef2f2;
+  border: 3px solid var(--bad);
+  border-radius: 16px;
+  font-weight: 700;
+}
+
+.warn {
+  margin: 8px 0;
+  padding: 8px 12px;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 3px solid var(--warn-text);
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.success {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  color: var(--good-text);
+  background: var(--good-bg);
+  border: 3px solid var(--good-text);
+  border-radius: 16px;
+}
+/* The "Sold!" message stays at the top while she scrolls, so she always sees it */
+#sell-msg {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+}
+.success .undo {
+  margin-top: 12px;
+  margin-bottom: 0;
+  min-height: 64px;
+}
+
+/* ===== Product tiles (Sell screen): 2 per row ===== */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-gap: 12px;
+  margin-bottom: 24px;
+}
+
+.tile {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 12px;
+  text-align: left;
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+.tile .tile-name {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.tile .tile-price {
+  display: block;
+  margin: 4px 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--accent-dark);
+}
+.tile .en {
+  font-size: 1rem;
+}
+.tile.is-low {
+  border-style: dashed;
+  border-color: var(--warn-text);
+}
+.tile.is-out {
+  border-style: dashed;
+  border-color: var(--bad);
+}
+
+/* ===== Lists ===== */
+.list {
+  margin: 0 0 24px;
+}
+
+.row {
+  display: block;
+  width: 100%;
+  min-height: 88px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--text);
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+}
+
+.row-main {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-pack: justify;
+  -ms-flex-pack: justify;
+  justify-content: space-between;
+}
+.row-name {
+  -webkit-box-flex: 1;
+  -ms-flex: 1;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+  font-weight: 700;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+.row-money {
+  font-weight: 800;
+  white-space: nowrap;
+}
+.row-sub {
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+.row.is-low {
+  border-color: var(--warn-text);
+  border-style: dashed;
+}
+.row.is-out {
+  border-color: var(--bad);
+  border-style: dashed;
+}
+.flag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0 10px;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 2px solid var(--warn-text);
+  border-radius: 999px;
+}
+.flag.out {
+  color: #fff;
+  background: var(--bad);
+  border-color: var(--bad);
+}
+
+.sale-row {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+}
+.sale-row .bigbtn {
+  min-height: 64px;
+  margin: 12px 0 0;
+  font-size: 1.25rem;
+}
+
+.empty {
+  margin: 0 0 24px;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+  border: 3px dashed var(--line);
+  border-radius: 20px;
+}
+
+/* ===== The sale sheet and the yes/no question ===== */
+.overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 20;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: end;
+  -ms-flex-align: end;
+  align-items: flex-end;
+  -webkit-box-pack: center;
+  -ms-flex-pack: center;
+  justify-content: center;
+  background: rgba(28, 25, 23, 0.7);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 20px 16px 16px;
+  background: var(--bg);
+  border-radius: 24px 24px 0 0;
+}
+
+.sheet h2 {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+.sheet h2:focus {
+  outline: none;
+}
+
+.sheet-price {
+  margin: 0 0 8px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--accent-dark);
+}
+
+.sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  grid-gap: 12px;
+  margin-top: 16px;
+}
+.sheet-actions .bigbtn {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    -webkit-transition: none !important;
+    transition: none !important;
+    -webkit-animation: none !important;
+    animation: none !important;
+  }
+}
