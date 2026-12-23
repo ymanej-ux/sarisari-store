@@ -18,6 +18,9 @@
   var KEEP_DAYS = 90; // older sales are dropped so the storage never gets too big
   var DAY = 24 * 60 * 60 * 1000;
   var MAX_FILE = 5 * 1024 * 1024;
+  var MAX_QTY = 999; // most pieces of one product in the Cart
+  var MAX_CHIPS = 6; // recent utang customers offered as buttons
+  var MAX_NOTE = 100; // longest note kept with an utang
   var VIEWS = ["home", "sell", "products", "form", "low", "today", "debts", "customer", "settings"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -135,6 +138,7 @@
     "Bayad": "Bayad"
   };
 
+  var CHOICES = { size: ["large", "normal"], lang: ["tl", "ceb", "en"], theme: ["light", "dark", "auto"] };
   var settings = { size: "large", lang: "tl", theme: "auto" };
   var products = [];
   var sales = [];
@@ -160,8 +164,19 @@
     if (text !== undefined) el.textContent = text;
     return el;
   }
+  function makeButton(cls, text) {
+    var button = make("button", cls, text);
+    button.type = "button";
+    return button;
+  }
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
+  }
+  // add up one number from every item in a list
+  function sumOf(list, numberOf) {
+    return list.reduce(function (sum, item) {
+      return sum + numberOf(item);
+    }, 0);
   }
   function t(key, n) {
     var s = settings.lang === "ceb" && CEB[key] ? CEB[key] : key;
@@ -175,7 +190,7 @@
   function bi(tl, en, n) {
     var wrap = make("span", "bi");
     var first = make("span", "tl", t(tl, n));
-    first.setAttribute("data-dyn", "1");
+    markDynamic(first);
     wrap.appendChild(first);
     wrap.appendChild(make("span", "en", en));
     return wrap;
@@ -184,13 +199,15 @@
     $(tlId).textContent = t(tl, n);
     $(enId).textContent = en;
   }
+  function twoDigits(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
   function peso(centavos) {
     var neg = centavos < 0;
     var c = Math.abs(centavos);
     var whole = Math.floor(c / 100);
-    var cents = c % 100;
     var text = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    return (neg ? "-" : "") + "₱" + text + "." + (cents < 10 ? "0" : "") + cents;
+    return (neg ? "-" : "") + "₱" + text + "." + twoDigits(c % 100);
   }
   function parseWhole(text) {
     var s = String(text).replace(/\s/g, "");
@@ -225,11 +242,8 @@
   function timeText(ts) {
     var d = new Date(ts);
     var h = d.getHours();
-    var m = d.getMinutes();
     var ampm = h >= 12 ? "PM" : "AM";
-    h = h % 12;
-    if (h === 0) h = 12;
-    return h + ":" + (m < 10 ? "0" : "") + m + " " + ampm;
+    return (h % 12 || 12) + ":" + twoDigits(d.getMinutes()) + " " + ampm;
   }
   function dateText(ts) {
     var d = new Date(ts);
@@ -237,7 +251,7 @@
   }
   function dateStamp() {
     var d = new Date();
-    return d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1) + "-" + (d.getDate() < 10 ? "0" : "") + d.getDate();
+    return d.getFullYear() + "-" + twoDigits(d.getMonth() + 1) + "-" + twoDigits(d.getDate());
   }
   function announce(text) {
     $("announce").textContent = "";
@@ -252,10 +266,11 @@
     return p.stock <= p.low;
   }
   function findProduct(id) {
-    for (var i = 0; i < products.length; i++) {
-      if (products[i].id === id) return products[i];
-    }
-    return null;
+    return (
+      products.filter(function (p) {
+        return p.id === id;
+      })[0] || null
+    );
   }
 
   /* ---------- storage ---------- */
@@ -274,13 +289,9 @@
   function isGoodCartLine(c) {
     return c && typeof c.pid === "string" && isNum(c.qty) && c.qty > 0;
   }
+  // keep only the good items. Anything that is not a list becomes an empty list.
   function filterList(data, test) {
-    var out = [];
-    if (!(data instanceof Array)) return out;
-    for (var i = 0; i < data.length; i++) {
-      if (test(data[i])) out.push(data[i]);
-    }
-    return out;
+    return data instanceof Array ? data.filter(test) : [];
   }
   function readJson(key) {
     try {
@@ -290,21 +301,24 @@
       return null;
     }
   }
+  // fill in the fields that older versions of the app did not save
+  function upgradeSale(sale) {
+    if (!isNum(sale.cost)) sale.cost = 0;
+    if (!isNum(sale.price)) sale.price = Math.round(sale.total / Math.max(1, sale.qty));
+    if (typeof sale.bill !== "string") sale.bill = sale.id;
+  }
   function fixLists() {
-    var i;
-    for (i = 0; i < products.length; i++) {
-      if (!isNum(products[i].cost)) products[i].cost = 0;
-    }
+    products.forEach(function (p) {
+      if (!isNum(p.cost)) p.cost = 0;
+    });
     var cutoff = Date.now() - KEEP_DAYS * DAY;
-    var kept = [];
-    for (i = 0; i < sales.length; i++) {
-      if (sales[i].ts < cutoff) continue;
-      if (!isNum(sales[i].cost)) sales[i].cost = 0;
-      if (!isNum(sales[i].price)) sales[i].price = Math.round(sales[i].total / Math.max(1, sales[i].qty));
-      if (typeof sales[i].bill !== "string") sales[i].bill = sales[i].id;
-      kept.push(sales[i]);
-    }
-    sales = kept;
+    sales = sales.filter(function (sale) {
+      return !(sale.ts < cutoff);
+    });
+    sales.forEach(upgradeSale);
+  }
+  function showStorageProblem(problem) {
+    $("storage-note").hidden = !problem;
   }
   function save() {
     try {
@@ -312,18 +326,16 @@
       localStorage.setItem(KEYS.sales, JSON.stringify(sales));
       localStorage.setItem(KEYS.debts, JSON.stringify(debts));
       localStorage.setItem(KEYS.cart, JSON.stringify(cart));
-      $("storage-note").hidden = true;
-      return true;
+      showStorageProblem(false);
     } catch (e) {
-      $("storage-note").hidden = false;
-      return false;
+      showStorageProblem(true);
     }
   }
   function saveSettings() {
     try {
       localStorage.setItem(KEYS.settings, JSON.stringify(settings));
     } catch (e) {
-      $("storage-note").hidden = false;
+      showStorageProblem(true);
     }
   }
   function load() {
@@ -332,12 +344,14 @@
     debts = filterList(readJson(KEYS.debts), isGoodDebt);
     cart = filterList(readJson(KEYS.cart), isGoodCartLine);
     fixLists();
-    var s = readJson(KEYS.settings);
-    if (s) {
-      if (s.size === "large" || s.size === "normal") settings.size = s.size;
-      if (s.lang === "tl" || s.lang === "ceb" || s.lang === "en") settings.lang = s.lang;
-      if (s.theme === "light" || s.theme === "dark" || s.theme === "auto") settings.theme = s.theme;
-    }
+    loadSettings(readJson(KEYS.settings));
+  }
+  // accept only the values we know
+  function loadSettings(saved) {
+    if (!saved) return;
+    Object.keys(CHOICES).forEach(function (name) {
+      if (CHOICES[name].indexOf(saved[name]) !== -1) settings[name] = saved[name];
+    });
   }
 
   /* ---------- language, text size and colors ---------- */
@@ -364,81 +378,77 @@
   /* ---------- numbers shown on screen ---------- */
   function todaySales() {
     var now = Date.now();
-    var list = [];
-    for (var i = 0; i < sales.length; i++) {
-      if (sameDay(sales[i].ts, now)) list.push(sales[i]);
-    }
-    return list;
+    return sales.filter(function (sale) {
+      return sameDay(sale.ts, now);
+    });
   }
   function todayStats() {
-    var list = todaySales();
-    var r = { total: 0, credit: 0, profit: 0, hasCost: false };
-    for (var i = 0; i < list.length; i++) {
-      var s = list[i];
-      r.total += s.total;
-      if (s.credit) r.credit += s.total;
-      if (s.cost > 0) {
-        r.hasCost = true;
-        r.profit += (s.price - s.cost) * s.qty;
+    var stats = { total: 0, credit: 0, profit: 0, hasCost: false };
+    todaySales().forEach(function (sale) {
+      stats.total += sale.total;
+      if (sale.credit) stats.credit += sale.total;
+      if (sale.cost > 0) {
+        stats.hasCost = true;
+        stats.profit += (sale.price - sale.cost) * sale.qty;
       }
-    }
-    return r;
+    });
+    return stats;
   }
   function lowProducts() {
-    var list = [];
-    for (var i = 0; i < products.length; i++) {
-      if (isLow(products[i])) list.push(products[i]);
-    }
-    list.sort(function (a, b) {
+    return products.filter(isLow).sort(function (a, b) {
       return a.stock - b.stock || byName(a, b);
     });
-    return list;
   }
   // who owes how much: [{key, name, bal, last}], biggest first (only people who still owe)
   function balances() {
     var map = {};
     var order = [];
-    for (var i = 0; i < debts.length; i++) {
-      var d = debts[i];
+    debts.forEach(function (d) {
       if (!map[d.key]) {
         map[d.key] = { key: d.key, name: d.name, bal: 0, last: 0 };
-        order.push(d.key);
+        order.push(map[d.key]);
       }
       map[d.key].bal += d.amount;
       if (d.ts >= map[d.key].last) map[d.key].last = d.ts; // the name stays as first typed
-    }
-    var list = [];
-    for (var j = 0; j < order.length; j++) {
-      if (map[order[j]].bal > 0) list.push(map[order[j]]);
-    }
-    list.sort(function (a, b) {
-      return b.bal - a.bal;
     });
-    return list;
+    return order
+      .filter(function (customer) {
+        return customer.bal > 0;
+      })
+      .sort(function (a, b) {
+        return b.bal - a.bal;
+      });
+  }
+  function debtsOf(key) {
+    return debts.filter(function (d) {
+      return d.key === key;
+    });
   }
   function balanceOf(key) {
-    var sum = 0;
-    for (var i = 0; i < debts.length; i++) {
-      if (debts[i].key === key) sum += debts[i].amount;
-    }
-    return sum;
+    return sumOf(debtsOf(key), function (d) {
+      return d.amount;
+    });
   }
   function totalOwed() {
-    var list = balances();
-    var sum = 0;
-    for (var i = 0; i < list.length; i++) sum += list[i].bal;
-    return sum;
+    return sumOf(balances(), function (customer) {
+      return customer.bal;
+    });
+  }
+  // the name exactly as it was first typed
+  function customerName(key) {
+    var first = debtsOf(key)[0];
+    return first ? first.name : key;
   }
   function recentCustomers() {
     var seen = {};
-    var out = [];
-    for (var i = debts.length - 1; i >= 0 && out.length < 6; i--) {
+    var names = [];
+    for (var i = debts.length - 1; i >= 0 && names.length < MAX_CHIPS; i--) {
       if (!seen[debts[i].key]) {
         seen[debts[i].key] = true;
-        out.push(debts[i].name);
+        names.push(debts[i].name);
       }
     }
-    return out;
+    return names;
   }
 
   /* ---------- the Cart ---------- */
@@ -456,40 +466,64 @@
     return lines;
   }
   function cartTotal(lines) {
-    var sum = 0;
-    for (var i = 0; i < lines.length; i++) sum += lines[i].p.price * lines[i].qty;
-    return sum;
+    return sumOf(lines, function (item) {
+      return item.p.price * item.qty;
+    });
   }
   function cartCount(lines) {
-    var n = 0;
-    for (var i = 0; i < lines.length; i++) n += lines[i].qty;
-    return n;
+    return sumOf(lines, function (item) {
+      return item.qty;
+    });
+  }
+  function cartIndex(pid) {
+    for (var i = 0; i < cart.length; i++) {
+      if (cart[i].pid === pid) return i;
+    }
+    return -1;
   }
   function addToCart(pid, qty) {
-    for (var i = 0; i < cart.length; i++) {
-      if (cart[i].pid === pid) {
-        cart[i].qty = Math.min(999, cart[i].qty + qty);
-        return;
-      }
-    }
-    cart.push({ pid: pid, qty: qty });
+    var at = cartIndex(pid);
+    if (at === -1) cart.push({ pid: pid, qty: qty });
+    else cart[at].qty = Math.min(MAX_QTY, cart[at].qty + qty);
+  }
+  // the - , + and Remove buttons
+  function changeCartLine(pid, action) {
+    var at = cartIndex(pid);
+    if (at === -1) return;
+    if (action === "inc") cart[at].qty = Math.min(MAX_QTY, cart[at].qty + 1);
+    else if (action === "dec") cart[at].qty = Math.max(1, cart[at].qty - 1);
+    else cart.splice(at, 1);
   }
 
   /* ---------- screens ---------- */
+  // the first line of a message that is already translated, so applyStaticText must skip it
+  function markDynamic(el) {
+    el.setAttribute("data-dyn", "1");
+  }
+  // a "Saved!" style message, shown on the next screen that has a place for it
+  function setFlash(tl, en) {
+    flash = { tl: tl, en: en };
+  }
   function showFlash(el) {
-    if (flash) {
-      clear(el);
-      var wrap = make("span", "bi");
-      wrap.appendChild(make("span", "tl", "✓ " + t(flash.tl)));
-      wrap.lastChild.setAttribute("data-dyn", "1");
-      wrap.appendChild(make("span", "en", flash.en));
-      el.appendChild(wrap);
-      el.hidden = false;
-      announce(line(flash.tl, flash.en));
-      flash = null;
-    } else {
+    if (!flash) {
       el.hidden = true;
+      return;
     }
+    clear(el);
+    var message = bi(flash.tl, flash.en);
+    message.firstChild.textContent = "✓ " + t(flash.tl);
+    el.appendChild(message);
+    el.hidden = false;
+    announce(line(flash.tl, flash.en));
+    flash = null;
+  }
+  // a red message in one of the error boxes. fieldId = where to put the cursor (optional)
+  function showError(boxId, tl, en, fieldId) {
+    var box = $(boxId);
+    clear(box);
+    box.appendChild(bi(tl, en));
+    box.hidden = false;
+    if (fieldId) $(fieldId).focus();
   }
 
   function renderHome() {
@@ -517,107 +551,126 @@
     if (p.stock <= 0) return bi("Ubos na", "Sold out");
     return bi("Natira: {n}", "Left: " + p.stock, p.stock);
   }
-
-  function renderSell() {
-    var grid = $("sell-grid");
-    clear(grid);
-    var term = $("search").value.replace(/^\s+|\s+$/g, "").toLowerCase();
-    $("search-wrap").hidden = products.length <= 8;
-    var list = [];
-    var sorted = products.slice().sort(byName);
-    for (var i = 0; i < sorted.length; i++) {
-      if (!term || sorted[i].name.toLowerCase().indexOf(term) !== -1) list.push(sorted[i]);
-    }
-    for (var j = 0; j < list.length; j++) {
-      var p = list[j];
-      var tile = make("button", "tile" + (p.stock <= 0 ? " is-out" : isLow(p) ? " is-low" : ""));
-      tile.type = "button";
-      tile.setAttribute("data-id", p.id);
-      tile.appendChild(make("span", "tile-name", p.name));
-      tile.appendChild(make("span", "tile-price", peso(p.price)));
-      tile.appendChild(stockInfo(p));
-      grid.appendChild(tile);
-    }
-    if (list.length === 0) {
-      $("sell-empty").hidden = false;
-      if (products.length === 0) {
-        setBi("sell-empty-tl", "sell-empty-en", "Wala pang paninda. Magdagdag muna.", "No products yet. Add some first.");
-        $("sell-add").hidden = false;
-      } else {
-        setBi("sell-empty-tl", "sell-empty-en", "Walang nahanap.", "Nothing found.");
-        $("sell-add").hidden = true;
-      }
-    } else {
-      $("sell-empty").hidden = true;
-    }
-
-    // the "Sold! Undo" message
-    var msg = $("sell-msg");
-    clear(msg);
-    if (lastBill) {
-      var head = bi("Nabenta na!", "Sold!");
-      head.firstChild.textContent = "✓ " + t("Nabenta na!");
-      msg.appendChild(head);
-      msg.appendChild(make("p", null, lastBill.summary));
-      if (lastBill.credit) msg.appendChild(make("p", null, t("Utang ni") + " " + lastBill.credit));
-      var undo = make("button", "bigbtn undo");
-      undo.type = "button";
-      undo.id = "sell-undo";
-      undo.appendChild(bi("Ibalik (mali ang benta)", "Undo (wrong sale)"));
-      msg.appendChild(undo);
-      msg.hidden = false;
-    } else {
-      msg.hidden = true;
-    }
-
-    // the Cart bar
-    var lines = cartLines();
-    var bar = $("cart-bar");
-    if (lines.length === 0) {
-      bar.hidden = true;
-    } else {
-      clear(bar);
-      var count = cartCount(lines);
-      bar.appendChild(bi("Tingnan ang Cart ({n})", "View Cart (" + count + ")", count));
-      bar.appendChild(make("span", "cart-sum", peso(cartTotal(lines))));
-      bar.hidden = false;
-    }
+  // extra CSS class for sold out or running low
+  function stockClass(p) {
+    if (p.stock <= 0) return " is-out";
+    return isLow(p) ? " is-low" : "";
+  }
+  // "name ........ money" line used by rows everywhere
+  function nameAndMoney(tag, name, money) {
+    var main = make(tag, "row-main");
+    main.appendChild(make("span", "row-name", name));
+    main.appendChild(make("span", "row-money", money));
+    return main;
   }
 
-  function makeRow(p, withFlag) {
-    var row = make("button", "row" + (p.stock <= 0 ? " is-out" : isLow(p) ? " is-low" : ""));
-    row.type = "button";
+  function makeTile(p) {
+    var tile = makeButton("tile" + stockClass(p));
+    tile.setAttribute("data-id", p.id);
+    tile.appendChild(make("span", "tile-name", p.name));
+    tile.appendChild(make("span", "tile-price", peso(p.price)));
+    tile.appendChild(stockInfo(p));
+    return tile;
+  }
+
+  // products whose name contains what was typed in the search box
+  function searchProducts() {
+    var term = $("search").value.replace(/^\s+|\s+$/g, "").toLowerCase();
+    return products
+      .slice()
+      .sort(byName)
+      .filter(function (p) {
+        return !term || p.name.toLowerCase().indexOf(term) !== -1;
+      });
+  }
+
+  function renderSellGrid() {
+    var grid = $("sell-grid");
+    clear(grid);
+    $("search-wrap").hidden = products.length <= 8;
+    var found = searchProducts();
+    found.forEach(function (p) {
+      grid.appendChild(makeTile(p));
+    });
+    $("sell-empty").hidden = found.length > 0;
+    if (found.length === 0) renderSellEmpty();
+  }
+
+  function renderSellEmpty() {
+    var noProducts = products.length === 0;
+    if (noProducts) setBi("sell-empty-tl", "sell-empty-en", "Wala pang paninda. Magdagdag muna.", "No products yet. Add some first.");
+    else setBi("sell-empty-tl", "sell-empty-en", "Walang nahanap.", "Nothing found.");
+    $("sell-add").hidden = !noProducts;
+  }
+
+  // the "Sold! Undo" message
+  function renderSoldMessage() {
+    var msg = $("sell-msg");
+    clear(msg);
+    msg.hidden = !lastBill;
+    if (!lastBill) return;
+    var head = bi("Nabenta na!", "Sold!");
+    head.firstChild.textContent = "✓ " + t("Nabenta na!");
+    msg.appendChild(head);
+    msg.appendChild(make("p", null, lastBill.summary));
+    if (lastBill.credit) msg.appendChild(make("p", null, t("Utang ni") + " " + lastBill.credit));
+    var undo = makeButton("bigbtn undo");
+    undo.id = "sell-undo";
+    undo.appendChild(bi("Ibalik (mali ang benta)", "Undo (wrong sale)"));
+    msg.appendChild(undo);
+  }
+
+  function renderCartBar() {
+    var lines = cartLines();
+    var bar = $("cart-bar");
+    bar.hidden = lines.length === 0;
+    if (lines.length === 0) return;
+    clear(bar);
+    var count = cartCount(lines);
+    bar.appendChild(bi("Tingnan ang Cart ({n})", "View Cart (" + count + ")", count));
+    bar.appendChild(make("span", "cart-sum", peso(cartTotal(lines))));
+  }
+
+  function renderSell() {
+    renderSellGrid();
+    renderSoldMessage();
+    renderCartBar();
+  }
+
+  function makeRow(p) {
+    var row = makeButton("row" + stockClass(p));
     row.setAttribute("data-id", p.id);
-    var main = make("span", "row-main");
-    main.appendChild(make("span", "row-name", p.name));
-    main.appendChild(make("span", "row-money", peso(p.price)));
-    row.appendChild(main);
+    row.appendChild(nameAndMoney("span", p.name, peso(p.price)));
     var sub = make("span", "row-sub");
     sub.appendChild(stockInfo(p));
     row.appendChild(sub);
-    if (withFlag && isLow(p)) {
-      row.appendChild(
-        p.stock <= 0 ? make("span", "flag out", line("Ubos na", "Sold out")) : make("span", "flag", line("Mababa na", "Running low"))
-      );
-    }
+    if (isLow(p)) row.appendChild(lowFlag(p));
     return row;
+  }
+  function lowFlag(p) {
+    if (p.stock <= 0) return make("span", "flag out", line("Ubos na", "Sold out"));
+    return make("span", "flag", line("Mababa na", "Running low"));
+  }
+
+  // fill a list box with product rows
+  function renderRows(listId, list) {
+    var box = $(listId);
+    clear(box);
+    list.forEach(function (p) {
+      box.appendChild(makeRow(p));
+    });
   }
 
   function renderProducts() {
     showFlash($("products-flash"));
-    var list = $("products-list");
-    clear(list);
-    var sorted = products.slice().sort(byName);
-    for (var i = 0; i < sorted.length; i++) list.appendChild(makeRow(sorted[i], true));
+    renderRows("products-list", products.slice().sort(byName));
     $("products-empty").hidden = products.length > 0;
   }
 
   function renderLow() {
     showFlash($("low-flash"));
-    var list = $("low-list");
-    clear(list);
     var low = lowProducts();
-    for (var i = 0; i < low.length; i++) list.appendChild(makeRow(low[i], true));
+    renderRows("low-list", low);
     $("low-empty").hidden = low.length > 0;
   }
 
@@ -625,52 +678,60 @@
   function todayBills() {
     var map = {};
     var bills = [];
-    var list = todaySales();
-    for (var i = 0; i < list.length; i++) {
-      var s = list[i];
+    todaySales().forEach(function (s) {
       if (!map[s.bill]) {
         map[s.bill] = { bill: s.bill, ts: s.ts, total: 0, credit: s.credit || null, lines: [] };
         bills.push(map[s.bill]);
       }
       map[s.bill].total += s.total;
       map[s.bill].lines.push(s);
-    }
-    bills.sort(function (a, b) {
+    });
+    return bills.sort(function (a, b) {
       return b.ts - a.ts;
     });
-    return bills;
+  }
+  // "2 × Kape"
+  function lineText(sale) {
+    return sale.qty + " × " + sale.name;
+  }
+
+  function billRow(bill) {
+    var row = make("div", "sale-row");
+    row.appendChild(nameAndMoney("div", timeText(bill.ts), peso(bill.total)));
+    bill.lines.forEach(function (sale) {
+      row.appendChild(make("div", "row-sub", lineText(sale)));
+    });
+    if (bill.credit) row.appendChild(make("span", "flag", t("Utang ni") + " " + bill.credit));
+    var cancel = makeButton("bigbtn");
+    cancel.setAttribute("data-bill", bill.bill);
+    cancel.appendChild(bi("Kanselahin ang benta", "Cancel this sale"));
+    row.appendChild(cancel);
+    return row;
   }
 
   function renderToday() {
-    var st = todayStats();
+    var stats = todayStats();
     var bills = todayBills();
-    $("today-total").textContent = peso(st.total);
-    $("today-cash").textContent = peso(st.total - st.credit);
-    $("today-credit").textContent = peso(st.credit);
+    $("today-total").textContent = peso(stats.total);
+    $("today-cash").textContent = peso(stats.total - stats.credit);
+    $("today-credit").textContent = peso(stats.credit);
     $("today-count").textContent = line("{n} benta", bills.length + (bills.length === 1 ? " sale" : " sales"), bills.length);
-    $("today-profit-box").hidden = !st.hasCost;
-    $("today-profit").textContent = peso(st.profit);
+    $("today-profit-box").hidden = !stats.hasCost;
+    $("today-profit").textContent = peso(stats.profit);
     var box = $("today-list");
     clear(box);
-    for (var i = 0; i < bills.length; i++) {
-      var b = bills[i];
-      var row = make("div", "sale-row");
-      var main = make("div", "row-main");
-      main.appendChild(make("span", "row-name", timeText(b.ts)));
-      main.appendChild(make("span", "row-money", peso(b.total)));
-      row.appendChild(main);
-      for (var j = 0; j < b.lines.length; j++) {
-        row.appendChild(make("div", "row-sub", b.lines[j].qty + " × " + b.lines[j].name));
-      }
-      if (b.credit) row.appendChild(make("span", "flag", t("Utang ni") + " " + b.credit));
-      var cancel = make("button", "bigbtn");
-      cancel.type = "button";
-      cancel.setAttribute("data-bill", b.bill);
-      cancel.appendChild(bi("Kanselahin ang benta", "Cancel this sale"));
-      row.appendChild(cancel);
-      box.appendChild(row);
-    }
+    bills.forEach(function (bill) {
+      box.appendChild(billRow(bill));
+    });
     $("today-empty").hidden = bills.length > 0;
+  }
+
+  function debtRow(customer) {
+    var row = makeButton("row");
+    row.setAttribute("data-key", customer.key);
+    row.appendChild(nameAndMoney("span", customer.name, peso(customer.bal)));
+    row.appendChild(make("span", "row-sub", dateText(customer.last)));
+    return row;
   }
 
   function renderDebts() {
@@ -679,50 +740,37 @@
     $("debts-total").textContent = peso(totalOwed());
     var box = $("debts-list");
     clear(box);
-    for (var i = 0; i < list.length; i++) {
-      var row = make("button", "row");
-      row.type = "button";
-      row.setAttribute("data-key", list[i].key);
-      var main = make("span", "row-main");
-      main.appendChild(make("span", "row-name", list[i].name));
-      main.appendChild(make("span", "row-money", peso(list[i].bal)));
-      row.appendChild(main);
-      row.appendChild(make("span", "row-sub", dateText(list[i].last)));
-      box.appendChild(row);
-    }
+    list.forEach(function (customer) {
+      box.appendChild(debtRow(customer));
+    });
     $("debts-empty").hidden = list.length > 0;
+  }
+
+  // one line in a customer's history: an utang or a payment
+  function historyRow(entry) {
+    var label = t(entry.kind === "bayad" ? "Bayad" : "Utang") + " · " + dateText(entry.ts);
+    var row = make("div", "sale-row");
+    row.appendChild(nameAndMoney("div", label, (entry.amount < 0 ? "−" : "+") + peso(Math.abs(entry.amount))));
+    if (entry.note) row.appendChild(make("div", "row-sub", entry.note));
+    return row;
   }
 
   function renderCustomer() {
     showFlash($("cust-flash"));
     var bal = balanceOf(custKey);
-    var name = custKey;
-    var entries = [];
-    for (var i = 0; i < debts.length; i++) {
-      if (debts[i].key === custKey) {
-        if (entries.length === 0) name = debts[i].name; // first typed spelling
-        entries.push(debts[i]);
-      }
-    }
-    $("h-customer").textContent = name;
+    $("h-customer").textContent = customerName(custKey);
     $("cust-balance").textContent = peso(Math.max(0, bal));
     $("pay-form").hidden = bal <= 0;
     $("pay-error").hidden = true;
     var box = $("cust-history");
     clear(box);
-    entries.sort(function (a, b) {
-      return b.ts - a.ts;
-    });
-    for (var j = 0; j < entries.length; j++) {
-      var e = entries[j];
-      var row = make("div", "sale-row");
-      var main = make("div", "row-main");
-      main.appendChild(make("span", "row-name", t(e.kind === "bayad" ? "Bayad" : "Utang") + " · " + dateText(e.ts)));
-      main.appendChild(make("span", "row-money", (e.amount < 0 ? "−" : "+") + peso(Math.abs(e.amount))));
-      row.appendChild(main);
-      if (e.note) row.appendChild(make("div", "row-sub", e.note));
-      box.appendChild(row);
-    }
+    debtsOf(custKey)
+      .sort(function (a, b) {
+        return b.ts - a.ts;
+      })
+      .forEach(function (entry) {
+        box.appendChild(historyRow(entry));
+      });
   }
 
   function renderSettings() {
@@ -739,16 +787,19 @@
     setBi("form-title-tl", "form-title-en", editing ? "Ayusin ang Paninda" : "Magdagdag ng Paninda", editing ? "Edit product" : "Add a product");
   }
 
+  var RENDERERS = {
+    home: renderHome,
+    sell: renderSell,
+    products: renderProducts,
+    form: refreshFormTitle,
+    low: renderLow,
+    today: renderToday,
+    debts: renderDebts,
+    customer: renderCustomer,
+    settings: renderSettings
+  };
   function renderView(name) {
-    if (name === "home") renderHome();
-    else if (name === "sell") renderSell();
-    else if (name === "products") renderProducts();
-    else if (name === "form") refreshFormTitle();
-    else if (name === "low") renderLow();
-    else if (name === "today") renderToday();
-    else if (name === "debts") renderDebts();
-    else if (name === "customer") renderCustomer();
-    else if (name === "settings") renderSettings();
+    RENDERERS[name]();
   }
 
   function show(name) {
@@ -880,11 +931,11 @@
       });
       p.stock = Math.max(0, p.stock - qty);
       total += p.price * qty;
-      notes.push(qty + " × " + p.name);
+      notes.push(lineText({ qty: qty, name: p.name }));
     }
     if (creditName) {
       var note = notes.join(", ");
-      if (note.length > 100) note = note.slice(0, 97) + "...";
+      if (note.length > MAX_NOTE) note = note.slice(0, MAX_NOTE - 3) + "...";
       debts.push({ id: newId("d"), kind: "utang", key: keyOf(creditName), name: creditName, amount: total, bill: bill, note: note, ts: ts });
     }
     save();
@@ -892,32 +943,37 @@
     announce(line("Nabenta na!", "Sold!") + " " + lastBill.summary);
   }
 
-  function sellOne() {
+  // What is on the sale sheet right now? null = nothing valid to sell yet.
+  function sheetChoice() {
     var qty = sheetQty();
     if (!sheetProduct || $("sheet").hidden || qty === null) {
       updateSheet();
-      return;
+      return null;
     }
-    var p = sheetProduct;
+    return { p: sheetProduct, qty: qty };
+  }
+
+  function sellNow(lines, creditName) {
     hideOverlays();
-    finalizeSale([{ p: p, qty: qty }], null);
+    finalizeSale(lines, creditName);
     renderSell();
     var undo = $("sell-undo");
     if (undo) undo.focus();
   }
 
+  function sellOne() {
+    var choice = sheetChoice();
+    if (choice) sellNow([choice], null);
+  }
+
   function addFromSheet() {
-    var qty = sheetQty();
-    if (!sheetProduct || $("sheet").hidden || qty === null) {
-      updateSheet();
-      return;
-    }
-    var p = sheetProduct;
-    addToCart(p.id, qty);
+    var choice = sheetChoice();
+    if (!choice) return;
+    addToCart(choice.p.id, choice.qty);
     save();
     hideOverlays();
     renderSell();
-    announce(line("Idagdag sa Cart", "Added to Cart") + ": " + qty + " " + p.name);
+    announce(line("Idagdag sa Cart", "Added to Cart") + ": " + choice.qty + " " + choice.p.name);
     $("cart-bar").focus();
   }
 
@@ -953,53 +1009,45 @@
   function renderChips() {
     var box = $("credit-chips");
     clear(box);
-    var names = recentCustomers();
-    for (var i = 0; i < names.length; i++) {
-      var chip = make("button", "chip", names[i]);
-      chip.type = "button";
-      chip.setAttribute("data-name", names[i]);
+    recentCustomers().forEach(function (name) {
+      var chip = makeButton("chip", name);
+      chip.setAttribute("data-name", name);
       box.appendChild(chip);
+    });
+  }
+
+  function cartButton(cls, text, action, pid, label) {
+    var button = makeButton(cls, text);
+    button.setAttribute("data-cart", action);
+    button.setAttribute("data-pid", pid);
+    if (label) button.setAttribute("aria-label", label);
+    return button;
+  }
+
+  function cartRow(p, qty) {
+    var row = make("div", "cart-line");
+    row.appendChild(nameAndMoney("div", p.name, peso(p.price * qty)));
+    var ctrl = make("div", "cart-ctrl");
+    var remove = cartButton("remove", undefined, "rm", p.id);
+    remove.appendChild(bi("Alisin", "Remove"));
+    ctrl.appendChild(cartButton("step-btn", "−", "dec", p.id, "Bawasan / Less"));
+    ctrl.appendChild(make("span", "qty", String(qty)));
+    ctrl.appendChild(cartButton("step-btn", "+", "inc", p.id, "Dagdagan / More"));
+    ctrl.appendChild(remove);
+    row.appendChild(ctrl);
+    if (qty > p.stock) {
+      row.appendChild(make("p", "warn", line("Kulang ang stock", "Stock is short") + " (" + p.stock + ")"));
     }
+    return row;
   }
 
   function renderCart() {
     var lines = cartLines();
     var box = $("cart-lines");
     clear(box);
-    for (var i = 0; i < lines.length; i++) {
-      var p = lines[i].p;
-      var qty = lines[i].qty;
-      var row = make("div", "cart-line");
-      var main = make("div", "row-main");
-      main.appendChild(make("span", "row-name", p.name));
-      main.appendChild(make("span", "row-money", peso(p.price * qty)));
-      row.appendChild(main);
-      var ctrl = make("div", "cart-ctrl");
-      var dec = make("button", "step-btn", "−");
-      dec.type = "button";
-      dec.setAttribute("data-cart", "dec");
-      dec.setAttribute("data-pid", p.id);
-      dec.setAttribute("aria-label", "Bawasan / Less");
-      var inc = make("button", "step-btn", "+");
-      inc.type = "button";
-      inc.setAttribute("data-cart", "inc");
-      inc.setAttribute("data-pid", p.id);
-      inc.setAttribute("aria-label", "Dagdagan / More");
-      var rm = make("button", "remove");
-      rm.type = "button";
-      rm.setAttribute("data-cart", "rm");
-      rm.setAttribute("data-pid", p.id);
-      rm.appendChild(bi("Alisin", "Remove"));
-      ctrl.appendChild(dec);
-      ctrl.appendChild(make("span", "qty", String(qty)));
-      ctrl.appendChild(inc);
-      ctrl.appendChild(rm);
-      row.appendChild(ctrl);
-      if (qty > p.stock) {
-        row.appendChild(make("p", "warn", line("Kulang ang stock", "Stock is short") + " (" + p.stock + ")"));
-      }
-      box.appendChild(row);
-    }
+    lines.forEach(function (item) {
+      box.appendChild(cartRow(item.p, item.qty));
+    });
     $("cart-total").textContent = peso(cartTotal(lines));
     $("cart-ok").disabled = lines.length === 0;
   }
@@ -1019,14 +1067,6 @@
     $("cart-bar").focus();
   }
 
-  function cartError(tl, en, fieldId) {
-    var box = $("cart-error");
-    clear(box);
-    box.appendChild(bi(tl, en));
-    box.hidden = false;
-    if (fieldId) $(fieldId).focus();
-  }
-
   function sellCart() {
     var lines = cartLines();
     if (lines.length === 0) return;
@@ -1034,38 +1074,23 @@
     if (cartPay === "credit") {
       name = cleanName($("credit-name").value);
       if (!name) {
-        cartError("Ilagay ang pangalan ng may utang.", "Enter the customer's name.", "credit-name");
+        showError("cart-error", "Ilagay ang pangalan ng may utang.", "Enter the customer's name.", "credit-name");
         return;
       }
     }
     cart = [];
-    hideOverlays();
-    finalizeSale(lines, name);
-    renderSell();
-    var undo = $("sell-undo");
-    if (undo) undo.focus();
+    sellNow(lines, name);
   }
 
   function onCartClick(e) {
-    var el = e.target;
-    while (el && el !== this) {
-      var action = el.getAttribute && el.getAttribute("data-cart");
-      if (action) {
-        var pid = el.getAttribute("data-pid");
-        for (var i = 0; i < cart.length; i++) {
-          if (cart[i].pid !== pid) continue;
-          if (action === "inc") cart[i].qty = Math.min(999, cart[i].qty + 1);
-          else if (action === "dec") cart[i].qty = Math.max(1, cart[i].qty - 1);
-          else cart.splice(i, 1);
-          break;
-        }
-        save();
-        if (cartLines().length === 0) closeCart();
-        else renderCart();
-        return;
-      }
-      el = el.parentNode;
-    }
+    var button = closest(e.target, this, function (el) {
+      return !!el.getAttribute("data-cart");
+    });
+    if (!button) return;
+    changeCartLine(button.getAttribute("data-pid"), button.getAttribute("data-cart"));
+    save();
+    if (cartLines().length === 0) closeCart();
+    else renderCart();
   }
 
   /* ---------- big yes / no question ---------- */
@@ -1083,14 +1108,6 @@
   }
 
   /* ---------- add / edit product ---------- */
-  function setFormError(tl, en, fieldId) {
-    var box = $("form-error");
-    clear(box);
-    box.appendChild(bi(tl, en));
-    box.hidden = false;
-    if (fieldId) $(fieldId).focus();
-  }
-
   function openForm(id) {
     var p = id ? findProduct(id) : null;
     formId = p ? p.id : null;
@@ -1104,54 +1121,61 @@
     go("form");
   }
 
-  function saveForm(event) {
-    event.preventDefault();
+  function nameTaken(name) {
+    return products.some(function (p) {
+      return p.id !== formId && p.name.toLowerCase() === name.toLowerCase();
+    });
+  }
+
+  // Read and check the form. Returns the product fields, or null after showing what is wrong.
+  function readProductForm() {
+    function fail(tl, en, fieldId) {
+      showError("form-error", tl, en, fieldId);
+      return null;
+    }
     var name = cleanName($("f-name").value);
-    if (!name) {
-      setFormError("Ilagay ang pangalan ng paninda.", "Enter the product name.", "f-name");
-      return;
-    }
-    for (var i = 0; i < products.length; i++) {
-      if (products[i].id !== formId && products[i].name.toLowerCase() === name.toLowerCase()) {
-        setFormError("Meron nang ganitong paninda.", "You already have a product with this name.", "f-name");
-        return;
-      }
-    }
+    if (!name) return fail("Ilagay ang pangalan ng paninda.", "Enter the product name.", "f-name");
+    if (nameTaken(name)) return fail("Meron nang ganitong paninda.", "You already have a product with this name.", "f-name");
     var price = parsePrice($("f-price").value);
     if (price === null || price <= 0) {
-      setFormError("Ilagay ang presyo. Halimbawa: 15 o 15.50", "Enter the price. Example: 15 or 15.50", "f-price");
-      return;
+      return fail("Ilagay ang presyo. Halimbawa: 15 o 15.50", "Enter the price. Example: 15 or 15.50", "f-price");
     }
-    var cost = 0;
-    if (cleanName($("f-cost").value) !== "") {
-      cost = parsePrice($("f-cost").value);
-      if (cost === null) {
-        setFormError("Mali ang puhunan. Halimbawa: 12 o 12.50", "The cost price is not right. Example: 12 or 12.50", "f-cost");
-        return;
-      }
-    }
+    var cost = cleanName($("f-cost").value) === "" ? 0 : parsePrice($("f-cost").value);
+    if (cost === null) return fail("Mali ang puhunan. Halimbawa: 12 o 12.50", "The cost price is not right. Example: 12 or 12.50", "f-cost");
     var stock = parseWhole($("f-stock").value);
-    if (stock === null) {
-      setFormError("Ilagay kung ilan ang natira. Pwedeng 0.", "Enter how many are left. It can be 0.", "f-stock");
-      return;
-    }
+    if (stock === null) return fail("Ilagay kung ilan ang natira. Pwedeng 0.", "Enter how many are left. It can be 0.", "f-stock");
     var low = parseWhole($("f-low").value);
     if (low === null) {
-      setFormError("Ilagay ang bilang para sa paalala. Pwedeng 0.", "Enter the number for the reminder. It can be 0.", "f-low");
-      return;
+      return fail("Ilagay ang bilang para sa paalala. Pwedeng 0.", "Enter the number for the reminder. It can be 0.", "f-low");
     }
+    return { name: name, price: price, cost: cost, stock: stock, low: low };
+  }
+
+  function addProduct(fields) {
+    products.push({
+      id: newId("p"),
+      name: fields.name,
+      price: fields.price,
+      cost: fields.cost,
+      stock: fields.stock,
+      low: fields.low
+    });
+  }
+
+  function saveForm(event) {
+    event.preventDefault();
+    var fields = readProductForm();
+    if (!fields) return;
     var p = formId ? findProduct(formId) : null;
     if (p) {
-      p.name = name;
-      p.price = price;
-      p.cost = cost;
-      p.stock = stock;
-      p.low = low;
+      Object.keys(fields).forEach(function (key) {
+        p[key] = fields[key];
+      });
     } else {
-      products.push({ id: newId("p"), name: name, price: price, cost: cost, stock: stock, low: low });
+      addProduct(fields);
     }
     save();
-    flash = { tl: "Na-save na!", en: "Saved!" };
+    setFlash("Na-save na!", "Saved!");
     goBack();
   }
 
@@ -1159,25 +1183,16 @@
     var p = formId ? findProduct(formId) : null;
     if (!p) return;
     askConfirm("Burahin ang paninda?", "Delete this product?", p.name, "Oo, burahin", "Yes, delete", function () {
-      for (var i = 0; i < products.length; i++) {
-        if (products[i].id === p.id) {
-          products.splice(i, 1);
-          break;
-        }
-      }
+      products.splice(products.indexOf(p), 1);
       save();
-      flash = { tl: "Nabura na.", en: "Deleted." };
+      setFlash("Nabura na.", "Deleted.");
       goBack();
     });
   }
 
   /* ---------- utang payments ---------- */
-  function payError(tl, en, n) {
-    var box = $("pay-error");
-    clear(box);
-    box.appendChild(bi(tl, en, n));
-    box.hidden = false;
-    $("pay-amount").focus();
+  function payError(tl, en) {
+    showError("pay-error", tl, en, "pay-amount");
   }
 
   function savePayment(event) {
@@ -1192,28 +1207,21 @@
       payError("Sobra sa utang ang bayad.", "The payment is more than the debt (" + peso(bal) + ").");
       return;
     }
-    var name = custKey;
-    for (var i = debts.length - 1; i >= 0; i--) {
-      if (debts[i].key === custKey) name = debts[i].name; // ends on the first entry
-    }
-    debts.push({ id: newId("d"), kind: "bayad", key: custKey, name: name, amount: -amount, bill: null, note: "", ts: Date.now() });
+    debts.push({ id: newId("d"), kind: "bayad", key: custKey, name: customerName(custKey), amount: -amount, bill: null, note: "", ts: Date.now() });
     save();
     $("pay-amount").value = "";
     if (bal - amount <= 0) {
-      flash = { tl: "Bayad na lahat!", en: "All paid!" };
+      setFlash("Bayad na lahat!", "All paid!");
       goBack();
     } else {
-      flash = { tl: "Na-save na!", en: "Saved!" };
+      setFlash("Na-save na!", "Saved!");
       renderCustomer();
     }
   }
 
   /* ---------- backup ---------- */
   function showSettingsError(tl, en) {
-    var box = $("settings-error");
-    clear(box);
-    box.appendChild(bi(tl, en));
-    box.hidden = false;
+    showError("settings-error", tl, en);
   }
 
   function saveBackup() {
@@ -1230,8 +1238,46 @@
       URL.revokeObjectURL(url);
     }, 3000);
     $("settings-error").hidden = true;
-    flash = { tl: "Na-save na ang backup file.", en: "Backup file saved." };
+    setFlash("Na-save na ang backup file.", "Backup file saved.");
     renderSettings();
+  }
+
+  // the backup as an object, or null if the text is not a Tindahan Ko backup
+  function parseBackup(text) {
+    try {
+      var data = JSON.parse(text);
+      var ok = data && data.app === "tindahan-ko" && data.products instanceof Array && data.sales instanceof Array;
+      return ok ? data : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function restore(newProducts, newSales, newDebts) {
+    products = newProducts;
+    sales = newSales;
+    debts = newDebts;
+    cart = [];
+    fixLists();
+    save();
+    setFlash("Naibalik na ang backup.", "Backup restored.");
+    renderSettings();
+  }
+
+  function askRestore(data) {
+    var newProducts = filterList(data.products, isGoodProduct);
+    var newSales = filterList(data.sales, isGoodSale);
+    var newDebts = filterList(data.debts, isGoodDebt);
+    askConfirm(
+      "Palitan ang lahat ng datos?",
+      "Replace all data on this phone?",
+      newProducts.length + " products, " + newSales.length + " sales, " + newDebts.length + " debt entries",
+      "Oo, palitan",
+      "Yes, replace",
+      function () {
+        restore(newProducts, newSales, newDebts);
+      }
+    );
   }
 
   function readBackup(file) {
@@ -1242,36 +1288,9 @@
     }
     var reader = new FileReader();
     reader.onload = function () {
-      var data = null;
-      try {
-        data = JSON.parse(String(reader.result));
-      } catch (e) {
-        data = null;
-      }
-      if (!data || data.app !== "tindahan-ko" || !(data.products instanceof Array) || !(data.sales instanceof Array)) {
-        showSettingsError("Hindi ito tamang backup file.", "This is not a Tindahan Ko backup file.");
-        return;
-      }
-      var newProducts = filterList(data.products, isGoodProduct);
-      var newSales = filterList(data.sales, isGoodSale);
-      var newDebts = filterList(data.debts, isGoodDebt);
-      askConfirm(
-        "Palitan ang lahat ng datos?",
-        "Replace all data on this phone?",
-        newProducts.length + " products, " + newSales.length + " sales, " + newDebts.length + " debt entries",
-        "Oo, palitan",
-        "Yes, replace",
-        function () {
-          products = newProducts;
-          sales = newSales;
-          debts = newDebts;
-          cart = [];
-          fixLists();
-          save();
-          flash = { tl: "Naibalik na ang backup.", en: "Backup restored." };
-          renderSettings();
-        }
-      );
+      var data = parseBackup(String(reader.result));
+      if (data) askRestore(data);
+      else showSettingsError("Hindi ito tamang backup file.", "This is not a Tindahan Ko backup file.");
     };
     reader.onerror = function () {
       showSettingsError("Hindi ito tamang backup file.", "The file could not be read.");
@@ -1303,38 +1322,43 @@
     return null;
   }
 
+  // run action(element) when something with this attribute or class is tapped inside a box
+  function onTap(boxId, matches, action) {
+    on(boxId, "click", function (e) {
+      var hit = closest(e.target, this, matches);
+      if (hit) action(hit);
+    });
+  }
+  function hasAttr(name) {
+    return function (el) {
+      return el.hasAttribute(name);
+    };
+  }
+  // tapping this button opens that screen
+  function opens(buttonId, view) {
+    on(buttonId, "click", function () {
+      go(view);
+    });
+  }
+  function newProduct() {
+    openForm(null);
+  }
+
   on("go-sell", "click", function () {
     $("search").value = "";
     go("sell");
   });
-  on("go-products", "click", function () {
-    go("products");
-  });
-  on("go-today", "click", function () {
-    go("today");
-  });
-  on("go-debts", "click", function () {
-    go("debts");
-  });
-  on("go-settings", "click", function () {
-    go("settings");
-  });
-  on("home-low", "click", function () {
-    go("low");
-  });
+  opens("go-products", "products");
+  opens("go-today", "today");
+  opens("go-debts", "debts");
+  opens("go-settings", "settings");
+  opens("home-low", "low");
   on("back", "click", goBack);
   on("sell-done", "click", goBack);
-  on("sell-add", "click", function () {
-    openForm(null);
-  });
-  on("products-add", "click", function () {
-    openForm(null);
-  });
+  on("sell-add", "click", newProduct);
+  on("products-add", "click", newProduct);
   on("use-samples", "click", function () {
-    for (var i = 0; i < SAMPLES.length; i++) {
-      var s = SAMPLES[i];
-      products.push({ id: newId("p"), name: s.name, price: s.price, cost: s.cost, stock: s.stock, low: s.low });
-    }
+    SAMPLES.forEach(addProduct);
     save();
     renderProducts();
     announce(line("Nadagdag ang halimbawang paninda.", "Sample products added."));
@@ -1342,19 +1366,21 @@
 
   on("search", "input", renderSell);
 
+  function undoLastSale() {
+    if (!lastBill) return;
+    removeBill(lastBill.bill);
+    lastBill = null;
+    renderSell();
+    announce(line("Naibalik na ang benta.", "Sale undone."));
+  }
+
   // Tiles and the Undo button on the Sell screen
-  on("view-sell", "click", function (e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.id === "sell-undo" || el.id === "cart-bar" || el.classList.contains("tile");
-    });
-    if (!hit) return;
+  function isSellTarget(el) {
+    return el.id === "sell-undo" || el.id === "cart-bar" || el.classList.contains("tile");
+  }
+  onTap("view-sell", isSellTarget, function (hit) {
     if (hit.id === "sell-undo") {
-      if (lastBill) {
-        removeBill(lastBill.bill);
-        lastBill = null;
-        renderSell();
-        announce(line("Naibalik na ang benta.", "Sale undone."));
-      }
+      undoLastSale();
     } else if (hit.id === "cart-bar") {
       openCart();
     } else {
@@ -1364,34 +1390,25 @@
   });
 
   // Rows in Products and Running low open the edit screen
-  function rowClick(e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.classList.contains("row");
-    });
-    if (hit) openForm(hit.getAttribute("data-id"));
+  function isRow(el) {
+    return el.classList.contains("row");
   }
-  on("products-list", "click", rowClick);
-  on("low-list", "click", rowClick);
+  function editRow(row) {
+    openForm(row.getAttribute("data-id"));
+  }
+  onTap("products-list", isRow, editRow);
+  onTap("low-list", isRow, editRow);
 
   // Cancel a sale from the Today list
-  on("today-list", "click", function (e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.hasAttribute("data-bill");
-    });
-    if (!hit) return;
-    var id = hit.getAttribute("data-bill");
-    var bill = null;
-    var bills = todayBills();
-    for (var i = 0; i < bills.length; i++) {
-      if (bills[i].bill === id) bill = bills[i];
-    }
+  function askCancelSale(id) {
+    var bill = todayBills().filter(function (b) {
+      return b.bill === id;
+    })[0];
     if (!bill) return;
-    var detail = [];
-    for (var j = 0; j < bill.lines.length; j++) detail.push(bill.lines[j].qty + " × " + bill.lines[j].name);
     askConfirm(
       "Kanselahin ang benta?",
       "Cancel this sale?",
-      detail.join(", ") + " — " + peso(bill.total),
+      bill.lines.map(lineText).join(", ") + " — " + peso(bill.total),
       "Oo, kanselahin",
       "Yes, cancel",
       function () {
@@ -1400,14 +1417,13 @@
         announce(line("Nakansela na ang benta.", "Sale cancelled."));
       }
     );
+  }
+  onTap("today-list", hasAttr("data-bill"), function (button) {
+    askCancelSale(button.getAttribute("data-bill"));
   });
 
-  on("debts-list", "click", function (e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.hasAttribute("data-key");
-    });
-    if (!hit) return;
-    custKey = hit.getAttribute("data-key");
+  onTap("debts-list", hasAttr("data-key"), function (row) {
+    custKey = row.getAttribute("data-key");
     go("customer");
   });
 
@@ -1421,12 +1437,8 @@
   on("form-delete", "click", deleteProduct);
 
   // Settings
-  on("view-settings", "click", function (e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.hasAttribute("data-setting");
-    });
-    if (!hit) return;
-    settings[hit.getAttribute("data-setting")] = hit.getAttribute("data-value");
+  onTap("view-settings", hasAttr("data-setting"), function (button) {
+    settings[button.getAttribute("data-setting")] = button.getAttribute("data-value");
     saveSettings();
     applySettings();
     renderView(currentView);
@@ -1462,14 +1474,9 @@
     setPay("credit");
     $("credit-name").focus();
   });
-  on("credit-chips", "click", function (e) {
-    var hit = closest(e.target, this, function (el) {
-      return el.hasAttribute("data-name");
-    });
-    if (hit) {
-      $("credit-name").value = hit.getAttribute("data-name");
-      $("cart-error").hidden = true;
-    }
+  onTap("credit-chips", hasAttr("data-name"), function (chip) {
+    $("credit-name").value = chip.getAttribute("data-name");
+    $("cart-error").hidden = true;
   });
   on("cart-ok", "click", sellCart);
   on("cart-back", "click", closeCart);
@@ -1489,15 +1496,14 @@
   });
 
   // Tap the dark area outside a box = close it
-  on("sheet", "click", function (e) {
-    if (e.target === this) closeSheet();
-  });
-  on("cart", "click", function (e) {
-    if (e.target === this) closeCart();
-  });
-  on("confirm", "click", function (e) {
-    if (e.target === this) closeConfirm();
-  });
+  function closeOnOutsideTap(boxId, close) {
+    on(boxId, "click", function (e) {
+      if (e.target === this) close();
+    });
+  }
+  closeOnOutsideTap("sheet", closeSheet);
+  closeOnOutsideTap("cart", closeCart);
+  closeOnOutsideTap("confirm", closeConfirm);
 
   function topBox() {
     if (!$("confirm").hidden) return $("confirm");
@@ -1505,33 +1511,45 @@
     return $("sheet");
   }
 
+  function closeTopBox() {
+    if (!$("confirm").hidden) closeConfirm();
+    else if (!$("cart").hidden) closeCart();
+    else closeSheet();
+  }
+
+  // the buttons and boxes you can Tab to right now
+  function tabStops(box) {
+    function isHidden(el) {
+      return el.hidden;
+    }
+    var all = box.querySelectorAll("button:not([disabled]), input");
+    return Array.prototype.filter.call(all, function (el) {
+      return !closest(el, box.parentNode, isHidden);
+    });
+  }
+
+  // keep the Tab key inside the open box
+  function trapTab(e) {
+    var box = topBox();
+    var items = tabStops(box);
+    if (!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    var active = document.activeElement;
+    if (e.shiftKey && (active === first || !box.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   document.addEventListener("keydown", function (e) {
     var key = e.key || "";
-    if ((key === "Escape" || key === "Esc") && overlayOpen()) {
-      if (!$("confirm").hidden) closeConfirm();
-      else if (!$("cart").hidden) closeCart();
-      else closeSheet();
-      return;
-    }
-    if (key === "Tab" && overlayOpen()) {
-      // keep the Tab key inside the open box
-      var box = topBox();
-      var all = box.querySelectorAll("button:not([disabled]), input");
-      var items = [];
-      for (var i = 0; i < all.length; i++) {
-        if (!closest(all[i], box.parentNode, function (el) { return el.hidden; })) items.push(all[i]);
-      }
-      if (!items.length) return;
-      var first = items[0];
-      var last = items[items.length - 1];
-      if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
+    if (!overlayOpen()) return;
+    if (key === "Escape" || key === "Esc") closeTopBox();
+    else if (key === "Tab") trapTab(e);
   });
 
   // The phone's own Back button
