@@ -276,5 +276,36 @@ test("sari-sari store behaves the same as before", async () => {
   await onForm.snap("reload on the form goes home");
   all += onForm.text();
 
+  /* many customers: the order of the debts list and of the name buttons */
+  const debt = (id, name, amount, minutesAgo, kind = "utang") => ({
+    id, kind, key: name.toLowerCase(), name, amount, bill: null, note: "", ts: NOW - minutesAgo * 60000,
+  });
+  const many = await open({
+    "tindahan.debts.v1": JSON.stringify([
+      debt("1", "Ana", 500, 90), debt("2", "Ben", 9000, 80), debt("3", "Cora", 100, 70), debt("4", "Dodong", 4000, 60),
+      debt("5", "Ella", 200, 50), debt("6", "Fe", 7000, 40), debt("7", "Gina", 300, 30), debt("8", "Cora", -100, 20, "bayad"),
+      debt("9", "ANA", 800, 10),
+    ]),
+    "tindahan.products.v1": JSON.stringify([{ id: "p1", name: "Asin", price: 500, stock: 2000, low: 1 }]),
+  });
+  many.tap("go-debts");
+  await many.snap("many debtors");
+  many.tap(many.in("debts-list", "[data-key]", 2));
+  await many.snap("one of them");
+  many.tap("back");
+  many.tap("back");
+  many.tap("go-sell");
+  many.sell("Asin");
+  many.type("sheet-qty", "999");
+  many.tap("sheet-add");
+  many.sell("Asin");
+  many.tap("sheet-add");
+  many.tap("cart-bar");
+  many.tap("pay-credit");
+  await many.snap("six recent names, at most 999 in the Cart");
+  many.type("credit-name", "A very long customer name for the note");
+  many.tap("cart-ok");
+  all += many.text();
+
   matchSnapshot(new URL("behaviour.snapshot.txt", import.meta.url), all);
 });
