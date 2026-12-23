@@ -112,7 +112,14 @@ async function fullTour(language) {
   b.outside("sheet");
   b.sell("Itlog");
   b.key("Tab");
+  b.$("sheet-add").focus();
+  b.key("Tab");
+  await snap("Tab wraps to the first button");
   b.key("Tab", true);
+  await snap("Shift+Tab wraps to the last button");
+  b.doc.body.focus();
+  b.key("Tab", true);
+  await snap("Shift+Tab from outside the box");
   b.key("Escape");
   b.sell("Kape");
   b.tap("sheet-ok");
@@ -269,6 +276,5 @@ test("sari-sari store behaves the same as before", async () => {
   await onForm.snap("reload on the form goes home");
   all += onForm.text();
 
-  /* the whole tour is long, so hidden-away repeats are fine but keep the file small */
   matchSnapshot(new URL("behaviour.snapshot.txt", import.meta.url), all);
 });
